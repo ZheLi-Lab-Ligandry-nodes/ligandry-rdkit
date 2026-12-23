@@ -9,7 +9,8 @@ with the same CSV. They ship together as `alchem-rdkit`.
 1. In **Community & plugins**, search for **RDKit CSV Tools** or
    `alchem-rdkit`. Check the source organization
    `ZheLi-Lab-ALCHEMIST-nodes` and the package origins before installing.
-   Access requires authorization for the private repositories.
+   Community access requires permission to read the private Registry.
+   The plugin source is public.
 2. Add [materials.csv](examples/materials.csv) to your project. Add
    **RDKit Check SMILES Table**, bind the CSV to `table` and start a Local
    Run. Open `report.csv` in Workbench. The four rows should all say `ok`.
@@ -72,5 +73,7 @@ the Pixi lock and test all three nodes together. Update the release
 version for changed files and the affected node versions for changes in
 computation or input interpretation.
 
-This private plugin is for authorized internal use only. See [LICENSE](LICENSE).
-Third-party packages retain their own licenses.
+## License
+
+The plugin code and documentation are available under the [MIT License](LICENSE).
+RDKit and the other third-party dependencies retain their respective licenses.

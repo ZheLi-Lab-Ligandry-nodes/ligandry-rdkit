@@ -3,9 +3,9 @@
   "id": "alchem-rdkit",
   "name": "RDKit CSV Tools",
   "description": "Check SMILES columns, find repeated entries and browse numbered 2D diagrams from CSV files.",
-  "releaseNotes": "First release with table checks, duplicate groups and paged PNG diagrams.",
-  "version": "1.0.0",
-  "license": "LicenseRef-Proprietary",
+  "releaseNotes": "The plugin code and documentation are now available under the MIT License. Third-party licenses still apply.",
+  "version": "1.0.1",
+  "license": "MIT",
   "execution": {"entrypoint": "worker.py", "timeoutSeconds": 120},
   "nodes": [
     {
