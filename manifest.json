@@ -1,0 +1,60 @@
+{
+  "manifestVersion": 1,
+  "id": "alchem-rdkit",
+  "name": "RDKit CSV Tools",
+  "description": "Check SMILES columns, find repeated entries and browse numbered 2D diagrams from CSV files.",
+  "releaseNotes": "First release with table checks, duplicate groups and paged PNG diagrams.",
+  "version": "1.0.0",
+  "license": "LicenseRef-Proprietary",
+  "execution": {"entrypoint": "worker.py", "timeoutSeconds": 120},
+  "nodes": [
+    {
+      "type": "RDKitCheckTable",
+      "version": "1",
+      "label": "RDKit Check SMILES Table",
+      "category": "Chemistry",
+      "description": "Check each CSV record and locate missing or unreadable SMILES without dropping rows.",
+      "inputs": [{"name": "table", "type": "SmilesTable", "assetFormats": ["csv"]}],
+      "outputs": [{"name": "report", "type": "SmilesTable", "files": ["report.csv"]}],
+      "parameters": {
+        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "Column header in the CSV. Case and surrounding spaces are ignored."}
+      },
+      "defaultViews": [{"file": "report.csv", "view": "table"}]
+    },
+    {
+      "type": "RDKitGroupDuplicates",
+      "version": "1",
+      "label": "RDKit Group Duplicate Entries",
+      "category": "Chemistry",
+      "description": "Group equivalent SMILES spellings in a CSV and list every source row, including singletons.",
+      "inputs": [{"name": "table", "type": "SmilesTable", "assetFormats": ["csv"]}],
+      "outputs": [{"name": "groups", "type": "DuplicateGroups", "files": ["groups.csv"]}],
+      "parameters": {
+        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "Input column header. Use smiles for a check report."}
+      },
+      "defaultViews": [{"file": "groups.csv", "view": "table"}]
+    },
+    {
+      "type": "RDKitDrawGrid",
+      "version": "1",
+      "label": "RDKit Draw 2D Grid",
+      "category": "Chemistry",
+      "description": "Draw a PNG contact sheet from CSV, with a row number under each diagram and a new page every four rows of tiles.",
+      "inputs": [{"name": "table", "type": "SmilesTable", "assetFormats": ["csv"]}],
+      "outputs": [
+        {"name": "pages", "type": "ImagePages", "files": ["page-*.png"], "primaryDisplay": "page-001.png"},
+        {"name": "index", "type": "DiagramIndex", "files": ["index.csv"]}
+      ],
+      "parameters": {
+        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "Input column header. Use smiles for a check report."},
+        "columns": {"type": "INT", "min": 1, "max": 6, "default": 3, "tooltip": "Diagrams per row on each page."}
+      },
+      "defaultViews": [{"file": "index.csv", "view": "table"}]
+    }
+  ],
+  "usage": {
+    "RDKitCheckTable": {"use": "Bind a CSV with a smiles column containing O and a missing value.", "output": "report", "expected": "Two rows with status ok and missing."},
+    "RDKitGroupDuplicates": {"use": "Supply two rows with [Na+].[Cl-] and [Cl-].[Na+] in the smiles column.", "output": "groups", "expected": "One group with count 2 and source rows 1 and 2."},
+    "RDKitDrawGrid": {"use": "Draw O and [Na+].[Cl-] from a CSV smiles column.", "parameters": {"columns": 2}, "output": "pages", "expected": "A single PNG with two diagrams labelled Row 1 and Row 2."}
+  }
+}
