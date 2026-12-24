@@ -33,20 +33,21 @@ class PluginTests(unittest.TestCase):
 
     def invoke(self, kind, source, *, error=None, **parameters):
         output = Path(self.enterContext(TemporaryDirectory(dir=self.folder)))
-        before = source.read_bytes() if source else None
+        paths = source if isinstance(source, list) else ([source] if source else [])
+        before = [path.read_bytes() for path in paths]
         request = self.folder / "request.json"
         receipt = output / ".result"
         request.write_text(json.dumps({
             "manifestVersion": 1, "manifestPath": str(ROOT / "manifest.json"),
             "type": kind, "parameters": parameters, "reportNodeFailure": True,
-            "inputs": {"table": {source.name: str(source)}} if source else {},
+            "inputs": {"table": {path.name: str(path) for path in paths}} if source else {},
         }), encoding="utf-8")
         process = subprocess.run(
             [sys.executable, ROOT / "worker.py", "--request", request, "--result", receipt],
             cwd=output, capture_output=True, text=True, timeout=30,
         )
         if source:
-            self.assertEqual(source.read_bytes(), before)
+            self.assertEqual([path.read_bytes() for path in paths], before)
         if error:
             self.assertNotEqual(process.returncode, 0)
             self.assertIn(error, process.stderr)
@@ -64,7 +65,11 @@ class PluginTests(unittest.TestCase):
             self.assertTrue(any(atom.GetAtomicNum() == 1 for atom in mol.GetAtoms()))
         table = self.invoke(CALCULATE, EXAMPLE, fingerprint=True) / "properties.csv"
         via_sdf = self.invoke(CALCULATE, sdf, fingerprint=True) / "properties.csv"
-        self.assertEqual(table.read_bytes(), via_sdf.read_bytes())
+        for first, second in zip(rows(table),rows(via_sdf),strict=True):
+            for key in ("source", "prepared_from", "prepared_record", "conformer"):
+                first.pop(key)
+                second.pop(key)
+            self.assertEqual(first,second)
         data = rows(table)
         self.assertEqual([r["formula"] for r in data], ["C3H6O3", "C4H8O3", "C5H10O3"])
         self.assertAlmostEqual(float(data[0]["molar_mass_g_mol"]), 90.08, places=2)
@@ -89,10 +94,10 @@ class PluginTests(unittest.TestCase):
         data = self.invoke(CALCULATE, self.table, smilesColumn="code", physical=False)
         row = rows(data / "properties.csv")[0]
         self.assertEqual(row["name"], "Carbonate, 样品")
-        self.assertEqual(set(row), {"row", "name", "smiles", "rings", "heavy_atoms", "rotatable_bonds"})
+        self.assertEqual(set(row), {"row", "source", "record", "status", "reason", "prepared_from", "prepared_record", "conformer", "name", "smiles", "rings", "heavy_atoms", "rotatable_bonds"})
         self.invoke(CALCULATE, EXAMPLE, physical=False, descriptors=False, error="Select at least one")
         result = self.invoke(CALCULATE, EXAMPLE, physical=False, descriptors=False, fingerprint=True)
-        self.assertEqual(set(rows(result / "properties.csv")[0]), {"row", "name", "smiles", "rdkit_fp"})
+        self.assertEqual(set(rows(result / "properties.csv")[0]), {"row", "source", "record", "status", "reason", "prepared_from", "prepared_record", "conformer", "name", "smiles", "rdkit_fp"})
 
     def test_bad_files_have_actionable_errors(self):
         for data, message in [(b"", "header"), (b"smiles\n", "data row"), (b"x\nO\n", "smilesColumn"),
@@ -107,10 +112,57 @@ class PluginTests(unittest.TestCase):
         sdf = self.folder / "invalid.sdf"
         sdf.write_text("bad structure\n\n\nnot counts\n$$$$\n", encoding="utf-8")
         for node in (PREPARE, CALCULATE):
-            self.invoke(node, None, error="Bind exactly one")
-            self.invoke(node, self.table, error="Data row 2")
+            self.invoke(node, None, error="Bind at least one")
+            out = self.invoke(node, self.table)
+            report = rows(out / ("preparation.csv" if node == PREPARE else "properties.csv"))
+            self.assertEqual([r["status"] for r in report], ["ok","failed"])
+            self.assertIn("Data row 2", report[1]["reason"])
             self.invoke(node, sdf, error="SDF record 1")
         self.invoke(PREPARE, EXAMPLE, generate3D=False, error="Enable generate3D")
+
+
+    def test_multiple_sources_and_attempts(self):
+        self.table.write_text("name,smiles\nA,CCCC\nB,?\nA,CCO\n")
+        second = self.folder / "z.csv"
+        second.write_text("name,smiles\nA,CCCC\n")
+        out = self.invoke(PREPARE, [second,self.table], conformers=2, optimize=False)
+        report = rows(out/"preparation.csv")
+        self.assertEqual([r["output_record"] for r in report],["1","2","","3","4","5","6"])
+        self.assertEqual(report[2]["status"],"failed")
+        for row, mol in zip([r for r in report if r["status"]=="ok"],structures(out/"prepared.sdf"),strict=True):
+            for key in ("source","record","conformer"):
+                self.assertEqual(mol.GetProp("ALCHEM_"+key.upper()),row[key])
+        calculated = self.invoke(CALCULATE,out/"prepared.sdf",shape3D=True)
+        data = rows(calculated/"properties.csv")
+        self.assertEqual([r["conformer"] for r in data],["1","2"]*3)
+        self.assertTrue(all(float(r["radius_of_gyration_A"])>0 for r in data))
+        self.assertEqual([r["prepared_record"] for r in data],["1","1","3","3","1","1"])
+        self.assertEqual([r["prepared_from"] for r in data],["table.csv"]*4+["z.csv"]*2)
+        links = json.loads((out/".result").read_bytes())["recordOrigins"]
+        self.assertEqual([link["inputRecord"] for link in links],[0,0,2,2,0,0])
+        data = rows(self.invoke(CALCULATE,[self.table,second])/"properties.csv")
+        self.assertEqual([r["status"] for r in data],["ok","failed","ok","ok"])
+        self.assertEqual(data[-1]["source"],"z.csv")
+
+    def test_shape_requires_coordinates(self):
+        report = self.invoke(CALCULATE,EXAMPLE,shape3D=True)
+        for row in rows(report / "properties.csv"):
+            self.assertEqual(row["radius_of_gyration_A"],"")
+            self.assertEqual(row["status"],"partial")
+            self.assertIn("3D coordinates",row["reason"])
+        self.invoke(CALCULATE,EXAMPLE,shape3D=True,physical=False,descriptors=False,error="No usable")
+        self.invoke(PREPARE,EXAMPLE,generate3D=False,conformers=2,error="conformers to 1")
+
+    def test_bad_middle_sdf_and_truncation(self):
+        example = (self.invoke(PREPARE,EXAMPLE)/"prepared.sdf").read_bytes().split(b"$$$$\n")[0]
+        path = self.folder/"broken.sdf"
+        path.write_bytes(example+b"$$$$\nbad\n\n\nno\n$$$$\n"+example+b"$$$$\n")
+        result = self.invoke(CALCULATE,path)
+        self.assertEqual([r["status"] for r in rows(result/"properties.csv")],["ok","failed","ok"])
+        path.write_bytes(example+example+b"$$$$\n")
+        self.invoke(CALCULATE,path,error="missing separator")
+        path.write_bytes(example)
+        self.invoke(CALCULATE,path,error="missing final")
 
 
 if __name__ == "__main__":

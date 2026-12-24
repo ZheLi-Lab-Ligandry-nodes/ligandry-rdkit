@@ -3,48 +3,171 @@
   "id": "alchem-rdkit",
   "name": "RDKit for Materials",
   "description": "Prepare 3D structures and compare molecular properties, graph descriptors and fingerprints from CSV or SDF.",
-  "categories": ["cheminformatics", "analysis"],
-  "tags": ["RDKit", "materials", "SMILES", "SDF"],
-  "releaseNotes": "Two calculation nodes replace the three CSV helpers. Requires file-set ports. Add the new nodes to your workflow and reconnect your input.",
-  "version": "2.0.0",
+  "categories": [
+    "cheminformatics",
+    "analysis"
+  ],
+  "tags": [
+    "RDKit",
+    "materials",
+    "SMILES",
+    "SDF"
+  ],
+  "releaseNotes": "Process multiple files and optional conformers, trace input records, inspect partial failures and calculate a 3D radius of gyration.",
+  "version": "2.1.0",
   "license": "MIT",
-  "execution": {"entrypoint": "worker.py", "timeoutSeconds": 120},
+  "execution": {
+    "entrypoint": "worker.py",
+    "timeoutSeconds": 7200
+  },
   "nodes": [
     {
       "type": "RDKitMoleculePreparation",
-      "version": "1",
+      "version": "2",
       "label": "Molecule Preparation",
       "category": "Chemistry",
-      "description": "Generate one 3D conformer per material, optionally optimize its geometry and control explicit hydrogens in the SDF.",
-      "inputs": [{"name": "table", "formats": ["csv", "sdf"]}],
-      "outputs": [{"name": "structures", "files": ["prepared.sdf"], "live": true}],
+      "description": "Generate or reuse coordinates, optionally relax with UFF, then export structures with the chosen hydrogen representation.",
+      "inputs": [
+        {
+          "name": "table",
+          "formats": [
+            "csv",
+            "sdf",
+            "sd"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "structures",
+          "files": [
+            "prepared.sdf"
+          ],
+          "live": true
+        },
+        {
+          "name": "report",
+          "files": [
+            "preparation.csv"
+          ]
+        }
+      ],
       "parameters": {
-        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "SMILES header for CSV only. Use the optional name column for labels."},
-        "generate3D": {"type": "BOOLEAN", "default": true, "tooltip": "Generate fresh coordinates. Turn off to use the coordinates in an SDF."},
-        "optimize": {"type": "BOOLEAN", "default": true, "tooltip": "Optimize 3D geometry with UFF. Turn off to skip minimization."},
-        "hydrogens": {"type": "COMBO", "options": ["add", "remove"], "default": "add", "tooltip": "Add explicit hydrogens or remove ordinary explicit hydrogens on output. This does not set protonation at a chosen pH."}
+        "smilesColumn": {
+          "type": "STRING",
+          "default": "smiles",
+          "tooltip": "SMILES header for CSV only. Use the optional name column for labels."
+        },
+        "generate3D": {
+          "type": "BOOLEAN",
+          "default": true,
+          "tooltip": "Generate fresh coordinates. Turn off to use the coordinates in an SDF."
+        },
+        "optimize": {
+          "type": "BOOLEAN",
+          "default": true,
+          "tooltip": "Optimize 3D geometry with UFF. Turn off to skip minimization."
+        },
+        "hydrogens": {
+          "type": "COMBO",
+          "options": [
+            "add",
+            "remove"
+          ],
+          "default": "add",
+          "tooltip": "Add explicit hydrogens or remove ordinary explicit hydrogens on output. This does not set protonation at a chosen pH."
+        },
+        "conformers": {
+          "type": "INT",
+          "default": 1,
+          "min": 1,
+          "max": 100,
+          "tooltip": "Number of attempts per input with generate3D enabled. Attempts can yield equivalent geometries."
+        }
       },
-      "defaultViews": [{"file": "prepared.sdf", "view": "scene"}]
+      "defaultViews": [
+        {
+          "file": "prepared.sdf",
+          "view": "scene"
+        },
+        {
+          "file": "preparation.csv",
+          "view": "table"
+        }
+      ]
     },
     {
       "type": "RDKitCalculateProperties",
-      "version": "1",
+      "version": "2",
       "label": "Calculate Properties",
       "category": "Chemistry",
-      "description": "Choose molecular properties, graph descriptors and a path fingerprint for each CSV row or SDF record.",
-      "inputs": [{"name": "table", "formats": ["csv", "sdf"]}],
-      "outputs": [{"name": "properties", "files": ["properties.csv"]}],
+      "description": "Calculate selected properties, counts, path fingerprint or a 3D radius of gyration per input record.",
+      "inputs": [
+        {
+          "name": "table",
+          "formats": [
+            "csv",
+            "sdf",
+            "sd"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "properties",
+          "files": [
+            "properties.csv"
+          ]
+        }
+      ],
       "parameters": {
-        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "SMILES header for CSV only. Use the optional name column for labels."},
-        "physical": {"type": "BOOLEAN", "default": true, "tooltip": "Include molecular formula, average molar mass and calculated molar refractivity."},
-        "descriptors": {"type": "BOOLEAN", "default": true, "tooltip": "Include heavy atom, ring and rotatable bond counts."},
-        "fingerprint": {"type": "BOOLEAN", "default": false, "tooltip": "Include the RDKit path fingerprint as a 2048-bit string."}
+        "smilesColumn": {
+          "type": "STRING",
+          "default": "smiles",
+          "tooltip": "SMILES header for CSV only. Use the optional name column for labels."
+        },
+        "physical": {
+          "type": "BOOLEAN",
+          "default": true,
+          "tooltip": "Include molecular formula, average molar mass and calculated molar refractivity."
+        },
+        "descriptors": {
+          "type": "BOOLEAN",
+          "default": true,
+          "tooltip": "Include heavy atom, ring and rotatable bond counts."
+        },
+        "fingerprint": {
+          "type": "BOOLEAN",
+          "default": false,
+          "tooltip": "Include the RDKit path fingerprint as a 2048-bit string."
+        },
+        "shape3D": {
+          "type": "BOOLEAN",
+          "default": false,
+          "tooltip": "Mass-weighted radius of gyration (angstrom) after ordinary H removal. Blank without 3D coordinates."
+        }
       },
-      "defaultViews": [{"file": "properties.csv", "view": "table"}]
+      "defaultViews": [
+        {
+          "file": "properties.csv",
+          "view": "table"
+        }
+      ]
     }
   ],
   "usage": {
-    "RDKitMoleculePreparation": {"use": "Bind the three-row carbonate sample CSV to table.", "output": "structures", "expected": "Three named 3D records in prepared.sdf."},
-    "RDKitCalculateProperties": {"use": "Connect structures to table.", "parameters": {"fingerprint": true}, "output": "properties", "expected": "Three rows with masses, graph counts and path fingerprints."}
+    "RDKitMoleculePreparation": {
+      "use": "Bind the three-row carbonate sample CSV to table.",
+      "output": "structures",
+      "expected": "Three named 3D records in prepared.sdf."
+    },
+    "RDKitCalculateProperties": {
+      "use": "Connect structures to table.",
+      "parameters": {
+        "fingerprint": true
+      },
+      "output": "properties",
+      "expected": "Three rows with masses, graph counts and path fingerprints."
+    }
   }
 }

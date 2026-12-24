@@ -5,13 +5,15 @@ Compare a small set of carbonate solvents in ALCHEMIST. Start from the
 you a table directly from the CSV. **Molecule Preparation** gives you a 3D
 structure for each row and can also supply the properties calculation.
 
+![Molecular conformations](cover.png)
+
 ## Try the sample
 
 1. Use an ALCHEMIST release that supports file-set ports. In **Community &
-   plugins**, find `alchem-rdkit` version 2.0.0, review the source
+   plugins**, find `alchem-rdkit` version 2.1.0, review the source
    `ZheLi-Lab-ALCHEMIST-nodes/ALCHEM_rdkit` and package origins, then
-   install. Community access requires permission to read the private
-   Registry. The plugin source is public.
+   install. Community access requires read access to the Registry
+   and plugin repository.
 2. Add `materials.csv` to your project. Add **Molecule Preparation**, bind
    the CSV to `table` and start a Local Run. Open the result in Workbench.
    Its first view shows `prepared.sdf` in 3D. Select a record by its title.
@@ -28,14 +30,12 @@ structure for each row and can also supply the properties calculation.
 | Ethyl methyl carbonate | C4H8O3 | 104.105 | 7 |
 | Diethyl carbonate | C5H10O3 | 118.132 | 8 |
 
-The 2.0 release replaces the CSV check, duplicate grouping and grid nodes.
-For a new Run, add the calculation nodes you need and reconnect the
-original data. Existing files stay in their original Runs.
-
 ## Input and settings
 
-Bind one file to each node's `table` input. Use either an SDF with one
-structure per record or a comma-separated UTF-8 file with a header.
+Bind one or more files to each node's `table` input. Use SD files with
+one structure per record and a final $$$$ separator or comma-separated
+UTF-8 files with headers. The node processes matching files by sorted
+relative path. Use one set of parameters for the collection.
 
 ```csv
 name,smiles
@@ -62,6 +62,14 @@ previewed during a Run. Use the final `structures` output for further work.
   output. Adding or removing hydrogens here does **not** determine
   protonation at a specified pH.
 
+Set `conformers` to request several independent attempts per valid
+record when generating fresh coordinates. Attempts use different fixed
+seeds and may converge to the same geometry. Check `preparation.csv`
+for the source file, record, attempt and successful output position.
+Attempt, record and output numbers start at one. Only successful structures
+are written to the SDF. Each carries ALCHEM_SOURCE, ALCHEM_RECORD and
+ALCHEM_CONFORMER tags. Reusing coordinates requires one attempt.
+
 ### Calculate Properties
 
 The `properties` output carries one row per input record with a one-based
@@ -72,7 +80,17 @@ after ordinary explicit hydrogens are removed. Select at least one group.
 | --- | --- |
 | `physical` (on) | Formula, average molar mass in g/mol and calculated molar refractivity |
 | `descriptors` (on) | Heavy atom, ring and rotatable bond counts |
+| `shape3D` (off) | Mass-weighted `radius_of_gyration_A` in angstrom, blank with explanation when 3D coordinates are missing |
 | `fingerprint` (off) | `rdkit_fp`, a 2048-bit RDKit path fingerprint |
+
+Use `source` and `record` to find the immediate input. For prepared SDF,
+`prepared_from`, `prepared_record` and `conformer` repeat the embedded
+tags. These fields describe the previous preparation step. Interactive
+record links are omitted when a batch exceeds the host link budget.
+
+Invalid individual records retain a failure reason. Valid records continue.
+When no usable values or structures remain the node fails. Broken CSV
+quoting, unusable headers and missing SDF boundaries abort the run.
 
 For a failed record, check the indicated input position, CSV header or SDF
 structure. If UFF lacks parameters, skip optimization only if the initial
