@@ -1,25 +1,10 @@
-"""CSV checks and numbered diagrams for the ALCHEMIST process SDK."""
+"""Prepare structures and calculate molecular properties for material samples."""
 
 import csv
-from dataclasses import dataclass
-from itertools import batched
 
 from alchem_sdk import ProcessNode, serve
 from rdkit import Chem, rdBase
-
-
-@dataclass
-class Record:
-    row: int
-    name: str
-    smiles: str
-    molecule: Chem.Mol | None
-
-    def require_molecule(self):
-        if self.molecule is None:
-            raise ValueError(f"Data row {self.row}: supply one valid SMILES value. "
-                             "Run RDKit Check SMILES Table to locate all affected rows.")
-        return self.molecule
+from rdkit.Chem import AllChem, Crippen, Descriptors, rdMolDescriptors
 
 
 def parse(value):
@@ -32,12 +17,8 @@ def parse(value):
     return molecule if molecule is not None and molecule.GetNumAtoms() else None
 
 
-def records(files, parameters):
-    paths = files["table"].files
-    if len(paths) != 1:
-        raise ValueError("Bind exactly one CSV file to table.")
-    column = parameters["smilesColumn"].strip().casefold()
-    path = next(iter(paths.values()))
+def csv_molecules(path, column):
+    column = column.strip().casefold()
     try:
         with path.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.reader(stream, strict=True)
@@ -55,8 +36,15 @@ def records(files, parameters):
                 if len(fields) != len(header):
                     raise ValueError(f"Data row {count}: expected {len(header)} fields, got {len(fields)}. "
                                      "Check commas and quoting.")
-                value = fields[index]
-                yield Record(count, fields[name] if name is not None else "", value, parse(value))
+                molecule = parse(fields[index])
+                if molecule is None:
+                    raise ValueError(f"Data row {count}: supply one valid SMILES value. Put labels in name.")
+                if name is not None:
+                    label = fields[name]
+                    if any(c in label for c in ("\n", "\r", "\x00")):
+                        raise ValueError(f"Data row {count}: use a single line for the name.")
+                    molecule.SetProp("_Name", label)
+                yield molecule
             if not count:
                 raise ValueError("Add at least one data row after the CSV header.")
     except UnicodeDecodeError as error:
@@ -65,53 +53,72 @@ def records(files, parameters):
         raise ValueError(f"Check CSV formatting near line {reader.line_num}: {error}") from error
 
 
-class CheckTable(ProcessNode):
+def molecules(files, parameters):
+    paths = files["table"].files if "table" in files else {}
+    if len(paths) != 1:
+        raise ValueError("Bind exactly one CSV or SDF file to table.")
+    name, path = next(iter(paths.items()))
+    if name.lower().endswith(".csv"):
+        if not parameters.get("generate3D", True):
+            raise ValueError("Enable generate3D for CSV or supply an SDF with coordinates.")
+        yield from csv_molecules(path, parameters["smilesColumn"])
+    elif name.lower().endswith(".sdf"):
+        with path.open("rb") as stream:
+            count = 0
+            for count, mol in enumerate(Chem.ForwardSDMolSupplier(stream, removeHs=False), 1):
+                if mol is None or not mol.GetNumAtoms():
+                    raise ValueError(f"SDF record {count}: check the structure and record separator.")
+                yield mol
+            if not count:
+                raise ValueError("Supply an SDF with at least one structure.")
+    else:
+        raise ValueError("Use a .csv or .sdf file for table.")
+
+
+class MoleculePreparation(ProcessNode):
     def run(self, *, files, parameters, working_directory):
-        with (working_directory / "report.csv").open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["row", "name", "smiles", "status", "detail"])
-            for item in records(files, parameters):
-                if not item.smiles.strip():
-                    status, detail = "missing", "Fill in the SMILES value."
-                elif item.molecule is None:
-                    status, detail = "invalid", "Check the notation. Put labels in a separate column."
-                else:
-                    status, detail = "ok", ""
-                writer.writerow([item.row, item.name, item.smiles, status, detail])
+        generate = parameters["generate3D"]
+        with Chem.SDWriter(str(working_directory / "prepared.sdf")) as writer:
+            for row, mol in enumerate(molecules(files, parameters), 1):
+                if not generate and parameters["optimize"] and not mol.GetConformer().Is3D():
+                    raise ValueError(f"Record {row}: enable generate3D to optimize a 2D structure.")
+                mol = Chem.AddHs(mol, addCoords=not generate)
+                if generate and AllChem.EmbedMolecule(mol, randomSeed=42) < 0:
+                    raise ValueError(f"Record {row}: could not generate 3D geometry. Check the structure.")
+                if parameters["optimize"]:
+                    if not AllChem.UFFHasAllMoleculeParams(mol):
+                        raise ValueError(f"Record {row}: missing UFF parameters. Turn off optimize.")
+                    if AllChem.UFFOptimizeMolecule(mol) != 0:
+                        raise ValueError(f"Record {row}: UFF did not converge. Check the starting geometry.")
+                if parameters["hydrogens"] == "remove":
+                    mol = Chem.RemoveHs(mol)
+                writer.write(mol)
+                writer.flush()
 
 
-class GroupDuplicates(ProcessNode):
+class CalculateProperties(ProcessNode):
     def run(self, *, files, parameters, working_directory):
-        groups = {}
-        for item in records(files, parameters):
-            key = Chem.MolToSmiles(item.require_molecule())
-            groups.setdefault(key, []).append(item.row)
-        with (working_directory / "groups.csv").open("w", encoding="utf-8", newline="") as stream:
+        columns = {}
+        if parameters["physical"]:
+            columns.update(formula=rdMolDescriptors.CalcMolFormula, molar_mass_g_mol=Descriptors.MolWt,
+                           molar_refractivity=Crippen.MolMR)
+        if parameters["descriptors"]:
+            columns.update(heavy_atoms=Chem.Mol.GetNumHeavyAtoms, rings=rdMolDescriptors.CalcNumRings,
+                           rotatable_bonds=rdMolDescriptors.CalcNumRotatableBonds)
+        if parameters["fingerprint"]:
+            columns["rdkit_fp"] = lambda mol: Chem.RDKFingerprint(mol, fpSize=2048).ToBitString()
+        if not columns:
+            raise ValueError("Select at least one of physical, descriptors or fingerprint.")
+        with (working_directory / "properties.csv").open("w", encoding="utf-8", newline="") as stream:
             writer = csv.writer(stream)
-            writer.writerow(["first_row", "count", "rows", "canonical_smiles"])
-            for key, rows in groups.items():
-                writer.writerow([rows[0], len(rows), " ".join(map(str, rows)), key])
-
-
-class DrawGrid(ProcessNode):
-    def run(self, *, files, parameters, working_directory):
-        from rdkit.Chem import Draw
-
-        columns = parameters["columns"]
-        with (working_directory / "index.csv").open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(["row", "name", "page", "tile"])
-            for page, batch in enumerate(batched(records(files, parameters), 4 * columns), 1):
-                filename = f"page-{page:03d}.png"
-                png = Draw.MolsToGridImage(
-                    [item.require_molecule() for item in batch],
-                    legends=[f"Row {item.row}" for item in batch],
-                    molsPerRow=min(columns, len(batch)), subImgSize=(320, 240), returnPNG=True,
-                )
-                (working_directory / filename).write_bytes(png)
-                for tile, item in enumerate(batch, 1):
-                    writer.writerow([item.row, item.name, filename, tile])
+            writer.writerow(["row", "name", "smiles", *columns])
+            for row, mol in enumerate(molecules(files, parameters), 1):
+                mol = Chem.RemoveHs(mol)
+                name = mol.GetProp("_Name") if mol.HasProp("_Name") else ""
+                values = (calc(mol) for calc in columns.values())
+                writer.writerow([row, name, Chem.MolToSmiles(mol),
+                                 *(format(v, ".10g") if isinstance(v, float) else v for v in values)])
 
 
 if __name__ == "__main__":
-    serve({"RDKitCheckTable": CheckTable, "RDKitGroupDuplicates": GroupDuplicates, "RDKitDrawGrid": DrawGrid})
+    serve({"RDKitMoleculePreparation": MoleculePreparation, "RDKitCalculateProperties": CalculateProperties})

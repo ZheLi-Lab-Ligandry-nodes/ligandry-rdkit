@@ -1,5 +1,4 @@
 name,smiles
-Water,O
-Table salt,[Na+].[Cl-]
-Baking soda,[Na+].O=C([O-])O
-Salt (second entry),[Cl-].[Na+]
+Dimethyl carbonate,COC(=O)OC
+Ethyl methyl carbonate,CCOC(=O)OC
+Diethyl carbonate,CCOC(=O)OCC

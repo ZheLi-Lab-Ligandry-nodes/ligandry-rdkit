@@ -1,60 +1,50 @@
 {
   "manifestVersion": 1,
   "id": "alchem-rdkit",
-  "name": "RDKit CSV Tools",
-  "description": "Check SMILES columns, find repeated entries and browse numbered 2D diagrams from CSV files.",
-  "releaseNotes": "The plugin code and documentation are now available under the MIT License. Third-party licenses still apply.",
-  "version": "1.0.1",
+  "name": "RDKit for Materials",
+  "description": "Prepare 3D structures and compare molecular properties, graph descriptors and fingerprints from CSV or SDF.",
+  "categories": ["cheminformatics", "analysis"],
+  "tags": ["RDKit", "materials", "SMILES", "SDF"],
+  "releaseNotes": "Two calculation nodes replace the three CSV helpers. Requires file-set ports. Add the new nodes to your workflow and reconnect your input.",
+  "version": "2.0.0",
   "license": "MIT",
   "execution": {"entrypoint": "worker.py", "timeoutSeconds": 120},
   "nodes": [
     {
-      "type": "RDKitCheckTable",
+      "type": "RDKitMoleculePreparation",
       "version": "1",
-      "label": "RDKit Check SMILES Table",
+      "label": "Molecule Preparation",
       "category": "Chemistry",
-      "description": "Check each CSV record and locate missing or unreadable SMILES without dropping rows.",
-      "inputs": [{"name": "table", "type": "SmilesTable", "assetFormats": ["csv"]}],
-      "outputs": [{"name": "report", "type": "SmilesTable", "files": ["report.csv"]}],
+      "description": "Generate one 3D conformer per material, optionally optimize its geometry and control explicit hydrogens in the SDF.",
+      "inputs": [{"name": "table", "formats": ["csv", "sdf"]}],
+      "outputs": [{"name": "structures", "files": ["prepared.sdf"], "live": true}],
       "parameters": {
-        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "Column header in the CSV. Case and surrounding spaces are ignored."}
+        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "SMILES header for CSV only. Use the optional name column for labels."},
+        "generate3D": {"type": "BOOLEAN", "default": true, "tooltip": "Generate fresh coordinates. Turn off to use the coordinates in an SDF."},
+        "optimize": {"type": "BOOLEAN", "default": true, "tooltip": "Optimize 3D geometry with UFF. Turn off to skip minimization."},
+        "hydrogens": {"type": "COMBO", "options": ["add", "remove"], "default": "add", "tooltip": "Add explicit hydrogens or remove ordinary explicit hydrogens on output. This does not set protonation at a chosen pH."}
       },
-      "defaultViews": [{"file": "report.csv", "view": "table"}]
+      "defaultViews": [{"file": "prepared.sdf", "view": "scene"}]
     },
     {
-      "type": "RDKitGroupDuplicates",
+      "type": "RDKitCalculateProperties",
       "version": "1",
-      "label": "RDKit Group Duplicate Entries",
+      "label": "Calculate Properties",
       "category": "Chemistry",
-      "description": "Group equivalent SMILES spellings in a CSV and list every source row, including singletons.",
-      "inputs": [{"name": "table", "type": "SmilesTable", "assetFormats": ["csv"]}],
-      "outputs": [{"name": "groups", "type": "DuplicateGroups", "files": ["groups.csv"]}],
+      "description": "Choose molecular properties, graph descriptors and a path fingerprint for each CSV row or SDF record.",
+      "inputs": [{"name": "table", "formats": ["csv", "sdf"]}],
+      "outputs": [{"name": "properties", "files": ["properties.csv"]}],
       "parameters": {
-        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "Input column header. Use smiles for a check report."}
+        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "SMILES header for CSV only. Use the optional name column for labels."},
+        "physical": {"type": "BOOLEAN", "default": true, "tooltip": "Include molecular formula, average molar mass and calculated molar refractivity."},
+        "descriptors": {"type": "BOOLEAN", "default": true, "tooltip": "Include heavy atom, ring and rotatable bond counts."},
+        "fingerprint": {"type": "BOOLEAN", "default": false, "tooltip": "Include the RDKit path fingerprint as a 2048-bit string."}
       },
-      "defaultViews": [{"file": "groups.csv", "view": "table"}]
-    },
-    {
-      "type": "RDKitDrawGrid",
-      "version": "1",
-      "label": "RDKit Draw 2D Grid",
-      "category": "Chemistry",
-      "description": "Draw a PNG contact sheet from CSV, with a row number under each diagram and a new page every four rows of tiles.",
-      "inputs": [{"name": "table", "type": "SmilesTable", "assetFormats": ["csv"]}],
-      "outputs": [
-        {"name": "pages", "type": "ImagePages", "files": ["page-*.png"], "primaryDisplay": "page-001.png"},
-        {"name": "index", "type": "DiagramIndex", "files": ["index.csv"]}
-      ],
-      "parameters": {
-        "smilesColumn": {"type": "STRING", "default": "smiles", "tooltip": "Input column header. Use smiles for a check report."},
-        "columns": {"type": "INT", "min": 1, "max": 6, "default": 3, "tooltip": "Diagrams per row on each page."}
-      },
-      "defaultViews": [{"file": "index.csv", "view": "table"}]
+      "defaultViews": [{"file": "properties.csv", "view": "table"}]
     }
   ],
   "usage": {
-    "RDKitCheckTable": {"use": "Bind a CSV with a smiles column containing O and a missing value.", "output": "report", "expected": "Two rows with status ok and missing."},
-    "RDKitGroupDuplicates": {"use": "Supply two rows with [Na+].[Cl-] and [Cl-].[Na+] in the smiles column.", "output": "groups", "expected": "One group with count 2 and source rows 1 and 2."},
-    "RDKitDrawGrid": {"use": "Draw O and [Na+].[Cl-] from a CSV smiles column.", "parameters": {"columns": 2}, "output": "pages", "expected": "A single PNG with two diagrams labelled Row 1 and Row 2."}
+    "RDKitMoleculePreparation": {"use": "Bind the three-row carbonate sample CSV to table.", "output": "structures", "expected": "Three named 3D records in prepared.sdf."},
+    "RDKitCalculateProperties": {"use": "Connect structures to table.", "parameters": {"fingerprint": true}, "output": "properties", "expected": "Three rows with masses, graph counts and path fingerprints."}
   }
 }
