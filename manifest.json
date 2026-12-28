@@ -13,20 +13,24 @@
     "SMILES",
     "SDF"
   ],
-  "releaseNotes": "Process multiple files and optional conformers, trace input records, inspect partial failures and calculate a 3D radius of gyration.",
-  "version": "2.1.0",
+  "releaseNotes": "v2.2.0: contract v3 with task-scoped outputs (structures/, reports/, metadata/, logs/), input_file selector, strict RFC-4180 CSV & SDfile validation, located NodeError diagnostics, and full Local execution coverage for ALCHEMIST SDK @9880ca73.",
+  "version": "2.2.0",
   "license": "MIT",
   "execution": {
     "entrypoint": "worker.py",
-    "timeoutSeconds": 7200
+    "timeoutSeconds": 7200,
+    "computationDependencies": [
+      "rdkit_tables.py"
+    ]
   },
   "nodes": [
     {
       "type": "RDKitMoleculePreparation",
-      "version": "2",
+      "version": "3",
       "label": "Molecule Preparation",
       "category": "Chemistry",
       "description": "Generate or reuse coordinates, optionally relax with UFF, then export structures with the chosen hydrogen representation.",
+      "cachePolicy": "default",
       "inputs": [
         {
           "name": "table",
@@ -41,16 +45,35 @@
         {
           "name": "structures",
           "files": [
-            "prepared.sdf"
+            "structures/prepared.sdf"
           ],
+          "primaryDisplay": "structures/prepared.sdf",
           "live": true
         },
         {
           "name": "report",
           "files": [
-            "preparation.csv"
-          ]
+            "reports/preparation.csv"
+          ],
+          "primaryDisplay": "reports/preparation.csv"
+        },
+        {
+          "name": "audit",
+          "files": [
+            "metadata/preparation_sources.json"
+          ],
+          "primaryDisplay": "metadata/preparation_sources.json"
+        },
+        {
+          "name": "logs",
+          "files": [
+            "logs/preparation_run.log"
+          ],
+          "primaryDisplay": "logs/preparation_run.log"
         }
+      ],
+      "liveLogs": [
+        "logs/preparation_run.log"
       ],
       "parameters": {
         "smilesColumn": {
@@ -83,25 +106,31 @@
           "min": 1,
           "max": 100,
           "tooltip": "Number of attempts per input with generate3D enabled. Attempts can yield equivalent geometries."
+        },
+        "input_file": {
+          "type": "STRING",
+          "default": "",
+          "tooltip": "Optional exact bound CSV/SDF logical key on table. Blank processes all bound CSV/SDF files in sorted order."
         }
       },
       "defaultViews": [
         {
-          "file": "prepared.sdf",
+          "file": "structures/prepared.sdf",
           "view": "scene"
         },
         {
-          "file": "preparation.csv",
+          "file": "reports/preparation.csv",
           "view": "table"
         }
       ]
     },
     {
       "type": "RDKitCalculateProperties",
-      "version": "2",
+      "version": "3",
       "label": "Calculate Properties",
       "category": "Chemistry",
       "description": "Calculate selected properties, counts, path fingerprint or a 3D radius of gyration per input record.",
+      "cachePolicy": "default",
       "inputs": [
         {
           "name": "table",
@@ -116,9 +145,27 @@
         {
           "name": "properties",
           "files": [
-            "properties.csv"
-          ]
+            "reports/properties.csv"
+          ],
+          "primaryDisplay": "reports/properties.csv"
+        },
+        {
+          "name": "audit",
+          "files": [
+            "metadata/properties_sources.json"
+          ],
+          "primaryDisplay": "metadata/properties_sources.json"
+        },
+        {
+          "name": "logs",
+          "files": [
+            "logs/properties_run.log"
+          ],
+          "primaryDisplay": "logs/properties_run.log"
         }
+      ],
+      "liveLogs": [
+        "logs/properties_run.log"
       ],
       "parameters": {
         "smilesColumn": {
@@ -145,11 +192,16 @@
           "type": "BOOLEAN",
           "default": false,
           "tooltip": "Mass-weighted radius of gyration (angstrom) after ordinary H removal. Blank without 3D coordinates."
+        },
+        "input_file": {
+          "type": "STRING",
+          "default": "",
+          "tooltip": "Optional exact bound CSV/SDF logical key on table. Blank processes all bound CSV/SDF files in sorted order."
         }
       },
       "defaultViews": [
         {
-          "file": "properties.csv",
+          "file": "reports/properties.csv",
           "view": "table"
         }
       ]
@@ -159,7 +211,7 @@
     "RDKitMoleculePreparation": {
       "use": "Bind the three-row carbonate sample CSV to table.",
       "output": "structures",
-      "expected": "Three named 3D records in prepared.sdf."
+      "expected": "Three named 3D records in structures/prepared.sdf and reports/preparation.csv."
     },
     "RDKitCalculateProperties": {
       "use": "Connect structures to table.",
@@ -167,7 +219,7 @@
         "fingerprint": true
       },
       "output": "properties",
-      "expected": "Three rows with masses, graph counts and path fingerprints."
+      "expected": "Three rows in reports/properties.csv with masses, graph counts and path fingerprints."
     }
   }
 }
