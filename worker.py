@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 from typing import Any, Callable
 
-from alchem_sdk import NodeError, ProcessNode, RecordOrigins, serve
+from ligandry_sdk import NodeError, ProcessNode, RecordOrigins, serve
 from rdkit import Chem
 from rdkit.Chem import AllChem, Crippen, Descriptors, rdMolDescriptors
 

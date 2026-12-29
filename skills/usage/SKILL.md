@@ -1,6 +1,6 @@
 ---
 name: rdkit-materials-usage
-description: Prepare 3D material structures with RDKit and compare properties, descriptors or path fingerprints from a SMILES CSV or SDF in ALCHEMIST.
+description: Prepare 3D material structures with RDKit and compare properties, descriptors or path fingerprints from a SMILES CSV or SDF in Ligandry.
 ---
 
 # RDKit for Materials

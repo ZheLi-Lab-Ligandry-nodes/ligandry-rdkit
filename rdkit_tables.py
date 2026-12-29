@@ -1,4 +1,4 @@
-"""Strict CSV/SDF parsing, file selection, logging, and provenance helpers for alchem-rdkit."""
+"""Strict CSV/SDF parsing, file selection, logging, and provenance helpers for ligandry-rdkit."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 from typing import Any, Optional
 
-from alchem_sdk import NodeError
+from ligandry_sdk import NodeError
 from rdkit import Chem, rdBase
 
 _manifest = json.loads((Path(__file__).parent / "manifest.json").read_text(encoding="utf-8"))
@@ -45,7 +45,7 @@ class RunLogger:
     def log(self, message: str) -> None:
         clean = sanitize_single_line(message)
         with self.path.open("a", encoding="utf-8", newline="\n") as stream:
-            stream.write(f"[alchem-rdkit] {clean}\n")
+            stream.write(f"[ligandry-rdkit] {clean}\n")
             stream.flush()
 
 

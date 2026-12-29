@@ -1,4 +1,4 @@
-"""Behavior-organized tests for alchem-rdkit."""
+"""Behavior-organized tests for ligandry-rdkit."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import unittest
 
-from alchem_sdk import NodeError, Resource
+from ligandry_sdk import NodeError, Resource
 from rdkit import Chem
 
 import worker
@@ -21,9 +21,9 @@ EXAMPLE = ROOT / "examples/materials.csv"
 PREPARE = "RDKitMoleculePreparation"
 CALCULATE = "RDKitCalculateProperties"
 
-ALCHEMIST_ROOT = Path(os.environ.get("ALCHEMIST_ROOT", "."))
-ALCHEMIST_PYTHON = Path(os.environ.get("ALCHEMIST_PYTHON", ""))
-PIXI_BIN = Path(os.environ.get("ALCHEMIST_PIXI", ""))
+LIGANDRY_ROOT = Path(os.environ.get("LIGANDRY_ROOT", "."))
+LIGANDRY_PYTHON = Path(os.environ.get("LIGANDRY_PYTHON", ""))
+PIXI_BIN = Path(os.environ.get("LIGANDRY_PIXI", ""))
 
 
 def structures(path: Path) -> list[Chem.Mol]:
@@ -344,15 +344,15 @@ class RDKitBehaviorTests(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    ALCHEMIST_ROOT.is_dir() and ALCHEMIST_PYTHON.is_file() and PIXI_BIN.is_file(),
-    "Local ALCHEMIST check-node environment unavailable",
+    LIGANDRY_ROOT.is_dir() and LIGANDRY_PYTHON.is_file() and PIXI_BIN.is_file(),
+    "Local Ligandry check-node environment unavailable",
 )
 class TestLocalHostCheckNode(unittest.TestCase):
     def _run_check_node(self, *args: str) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ)
-        env["ALCHEMIST_PIXI"] = str(PIXI_BIN)
+        env["LIGANDRY_PIXI"] = str(PIXI_BIN)
         return subprocess.run(
-            [str(ALCHEMIST_PYTHON), str(ALCHEMIST_ROOT / "main.py"), "check-node", str(ROOT), *args],
+            [str(LIGANDRY_PYTHON), str(LIGANDRY_ROOT / "main.py"), "check-node", str(ROOT), *args],
             env=env,
             capture_output=True,
             text=True,

@@ -1,6 +1,6 @@
 {
   "manifestVersion": 1,
-  "id": "alchem-rdkit",
+  "id": "ligandry-rdkit",
   "name": "RDKit for Materials",
   "description": "Prepare 3D structures and compare molecular properties, graph descriptors and fingerprints from CSV or SDF.",
   "categories": [
@@ -14,7 +14,7 @@
     "SDF"
   ],
   "releaseNotes": "Choose ETKDGv3, ETKDG or distance geometry for single or multiple conformers in Molecule Preparation.",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "license": "MIT",
   "execution": {
     "entrypoint": "worker.py",

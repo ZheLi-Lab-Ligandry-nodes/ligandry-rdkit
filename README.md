@@ -1,6 +1,6 @@
 # RDKit for Materials
 
-Compare a small set of carbonate solvents in ALCHEMIST (`alchem-rdkit` v2.4.0,
+Compare a small set of carbonate solvents in Ligandry (`ligandry-rdkit` v2.4.0,
 preparation v5, properties v4). Start from the [three-row sample](examples/materials.csv).
 **Calculate Properties** gives you a table directly from the CSV. **Molecule
 Preparation** gives you a 3D structure for each row and can also supply the
@@ -10,8 +10,8 @@ properties calculation.
 
 ## Try the sample
 
-1. In **Community & plugins**, find `alchem-rdkit` version 2.4.0, review the
-   source `ZheLi-Lab-ALCHEMIST-nodes/ALCHEM_rdkit` and package origins, then
+1. In **Community & plugins**, find `ligandry-rdkit` version 2.4.0, review the
+   source `ZheLi-Lab-Ligandry-nodes/ligandry-rdkit` and package origins, then
    install. Community access requires read access to the Registry and plugin
    repository.
 2. Add `materials.csv` to your project. Add **Molecule Preparation**, bind the
@@ -74,8 +74,8 @@ Use **Open source** on a report row or a prepared structure to find the direct
 CSV or SDF input. Multiple conformers can share one source. Failed attempts
 have report rows but no SDF entry. Exported source and record columns remain
 one-based. Local supplies file digests. Metadata lists keys, sizes and counts.
-For the optional integration tests set ALCHEMIST_ROOT, ALCHEMIST_PYTHON and
-ALCHEMIST_PIXI to the host checkout, its interpreter and the Pixi executable.
+For the optional integration tests set LIGANDRY_ROOT, LIGANDRY_PYTHON and
+LIGANDRY_PIXI to the host checkout, its interpreter and the Pixi executable.
 
 ## Check a local copy
 
