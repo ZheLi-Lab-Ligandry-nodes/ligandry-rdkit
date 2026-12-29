@@ -17,11 +17,11 @@ Ethyl methyl carbonate,CCOC(=O)OC
 Diethyl carbonate,CCOC(=O)OCC
 ```
 
-- **Calculate Properties (`RDKitCalculateProperties` v3)**: Writes
+- **Calculate Properties (`RDKitCalculateProperties` v4)**: Writes
   `reports/properties.csv`, `metadata/properties_sources.json`, and
   `logs/properties_run.log`. Enable `fingerprint` for a 2048-bit path
   fingerprint and `shape3D` for 3D radius of gyration.
-- **Molecule Preparation (`RDKitMoleculePreparation` v3)**: Writes
+- **Molecule Preparation (`RDKitMoleculePreparation` v4)**: Writes
   `structures/prepared.sdf`, `reports/preparation.csv`,
   `metadata/preparation_sources.json`, and `logs/preparation_run.log`.
   Connect `structures` to `Calculate Properties`'s `table` port to carry

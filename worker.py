@@ -1,4 +1,4 @@
-"""Prepare 3D structures and calculate molecular properties for ALCHEMIST SDK @9880ca73."""
+"""Prepare 3D structures and calculate molecular properties."""
 
 from __future__ import annotations
 
@@ -6,18 +6,16 @@ import math
 from pathlib import Path
 from typing import Any, Callable
 
-from alchem_sdk import NodeError, ProcessNode, serve
+from alchem_sdk import NodeError, ProcessNode, RecordOrigins, serve
 from rdkit import Chem
 from rdkit.Chem import AllChem, Crippen, Descriptors, rdMolDescriptors
 
 from rdkit_tables import (
     InputSourceSnapshot,
-    NODE_CONTRACT_VERSION,
+    NODE_VERSIONS,
     PLUGIN_ID,
     PLUGIN_VERSION,
-    RECORD_ORIGINS_OMITTED_REASON,
     RunLogger,
-    file_receipt,
     load_csv_source,
     load_sdf_source,
     select_bound_sources,
@@ -57,7 +55,7 @@ def _load_all_sources(
             snap = load_sdf_source(key, path, port="table")
         logger.log(
             f"Input table/{snap.logical_key} ({snap.kind}): "
-            f"bytes={snap.size_bytes} sha256={snap.sha256} records={len(snap.records)}"
+            f"bytes={snap.size_bytes} records={len(snap.records)}"
         )
         snapshots.append(snap)
     return snapshots
@@ -88,8 +86,12 @@ def _verify_required_outputs(wd: Path, rel_paths: list[str]) -> None:
             raise NodeError(f"Required output '{rel}' was not produced.")
 
 
+def _link(output: str, index: int, key: str, record: int) -> dict:
+    return {"output": output, "record": index, "port": "table", "input": key, "inputRecord": record - 1}
+
+
 class MoleculePreparation(ProcessNode):
-    def run(self, *, files: dict[str, Any], parameters: dict[str, Any], working_directory: Path) -> None:
+    def run(self, *, files: dict[str, Any], parameters: dict[str, Any], working_directory: Path) -> RecordOrigins:
         wd = Path(working_directory)
         sdf_rel = "structures/prepared.sdf"
         report_rel = "reports/preparation.csv"
@@ -114,7 +116,7 @@ class MoleculePreparation(ProcessNode):
                 raise NodeError("Parameter 'input_file' must be a string.", parameter="input_file")
 
             logger.log(
-                f"Starting RDKitMoleculePreparation v{NODE_CONTRACT_VERSION} "
+                f"Starting RDKitMoleculePreparation v{NODE_VERSIONS['RDKitMoleculePreparation']} "
                 f"(generate3D={generate3d}, optimize={optimize}, hydrogens={hydrogens!r}, conformers={conformers})"
             )
             snapshots = _load_all_sources(
@@ -166,7 +168,7 @@ class MoleculePreparation(ProcessNode):
                             report_rows.append([snap.logical_key, record_idx, label, attempt, success, "ok", ""])
                         self.report_progress(processed, total_records)
 
-            report_rcpt = write_csv_rows(
+            write_csv_rows(
                 wd / report_rel,
                 ["source", "record", "name", "conformer", "output_record", "status", "reason"],
                 report_rows,
@@ -183,19 +185,16 @@ class MoleculePreparation(ProcessNode):
                     file=snapshots[0].logical_key if len(snapshots) == 1 else None,
                 )
 
-            sdf_rcpt = file_receipt(sdf_path)
             logger.log(
                 f"Prepared {success} structure(s) from {total_records} input record(s) "
                 f"({len(failures)} failed attempt(s))."
             )
-            logger.log(f"NOTE [record_origins]: {RECORD_ORIGINS_OMITTED_REASON}")
-            log_rcpt = file_receipt(wd / log_rel)
 
             audit_doc = {
                 "plugin_id": PLUGIN_ID,
                 "plugin_version": PLUGIN_VERSION,
                 "node_type": "RDKitMoleculePreparation",
-                "node_version": NODE_CONTRACT_VERSION,
+                "node_version": NODE_VERSIONS['RDKitMoleculePreparation'],
                 "parameters": {
                     "smilesColumn": smiles_column,
                     "generate3D": generate3d,
@@ -210,7 +209,6 @@ class MoleculePreparation(ProcessNode):
                         "logical_key": s.logical_key,
                         "kind": s.kind,
                         "size_bytes": s.size_bytes,
-                        "sha256": s.sha256,
                         "records": len(s.records),
                     }
                     for s in snapshots
@@ -221,16 +219,15 @@ class MoleculePreparation(ProcessNode):
                     "prepared_structures": success,
                     "failed_attempts": len(failures),
                 },
-                "outputs": {
-                    sdf_rel: sdf_rcpt,
-                    report_rel: report_rcpt,
-                    log_rel: log_rcpt,
-                },
-                "record_origins_omitted_reason": RECORD_ORIGINS_OMITTED_REASON,
             }
             write_json_file(wd / audit_rel, audit_doc)
             _verify_required_outputs(wd, [sdf_rel, report_rel, audit_rel, log_rel])
-            return None
+            links = []
+            for index, (key, record, _, _, prepared, *_) in enumerate(report_rows):
+                links.append(_link(report_rel, index, key, record))
+                if prepared:
+                    links.append(_link(sdf_rel, prepared - 1, key, record))
+            return RecordOrigins(links)
         except BaseException as exc:
             logger.log(f"ERROR [{type(exc).__name__}]: {exc}")
             raise
@@ -293,7 +290,7 @@ def _compute_property_row(
 
 
 class CalculateProperties(ProcessNode):
-    def run(self, *, files: dict[str, Any], parameters: dict[str, Any], working_directory: Path) -> None:
+    def run(self, *, files: dict[str, Any], parameters: dict[str, Any], working_directory: Path) -> RecordOrigins:
         wd = Path(working_directory)
         props_rel = "reports/properties.csv"
         audit_rel = "metadata/properties_sources.json"
@@ -308,7 +305,7 @@ class CalculateProperties(ProcessNode):
                 raise NodeError("Parameter 'input_file' must be a string.", parameter="input_file")
 
             logger.log(
-                f"Starting RDKitCalculateProperties v{NODE_CONTRACT_VERSION} "
+                f"Starting RDKitCalculateProperties v{NODE_VERSIONS['RDKitCalculateProperties']} "
                 f"(physical={flags['physical']}, descriptors={flags['descriptors']}, "
                 f"fingerprint={flags['fingerprint']}, shape3D={flags['shape3D']})"
             )
@@ -369,7 +366,7 @@ class CalculateProperties(ProcessNode):
                     if row_num == total_records or row_num % 500 == 0:
                         self.report_progress(row_num, total_records)
 
-            props_rcpt = write_csv_rows(wd / props_rel, header, out_rows)
+            write_csv_rows(wd / props_rel, header, out_rows)
             usable = ok_count + partial_count
             if failures:
                 logger.log(f"{len(failures)} failed record(s). See {props_rel}.")
@@ -385,14 +382,12 @@ class CalculateProperties(ProcessNode):
                 f"Calculated properties for {total_records} record(s): "
                 f"ok={ok_count}, partial={partial_count}, failed={len(failures)}."
             )
-            logger.log(f"NOTE [record_origins]: {RECORD_ORIGINS_OMITTED_REASON}")
-            log_rcpt = file_receipt(wd / log_rel)
 
             audit_doc = {
                 "plugin_id": PLUGIN_ID,
                 "plugin_version": PLUGIN_VERSION,
                 "node_type": "RDKitCalculateProperties",
-                "node_version": NODE_CONTRACT_VERSION,
+                "node_version": NODE_VERSIONS['RDKitCalculateProperties'],
                 "parameters": {
                     "smilesColumn": smiles_column,
                     **flags,
@@ -404,7 +399,6 @@ class CalculateProperties(ProcessNode):
                         "logical_key": s.logical_key,
                         "kind": s.kind,
                         "size_bytes": s.size_bytes,
-                        "sha256": s.sha256,
                         "records": len(s.records),
                     }
                     for s in snapshots
@@ -416,15 +410,12 @@ class CalculateProperties(ProcessNode):
                     "partial": partial_count,
                     "failed": len(failures),
                 },
-                "outputs": {
-                    props_rel: props_rcpt,
-                    log_rel: log_rcpt,
-                },
-                "record_origins_omitted_reason": RECORD_ORIGINS_OMITTED_REASON,
             }
             write_json_file(wd / audit_rel, audit_doc)
             _verify_required_outputs(wd, [props_rel, audit_rel, log_rel])
-            return None
+            return RecordOrigins([
+                _link(props_rel, index, row[1], row[2]) for index, row in enumerate(out_rows)
+            ])
         except BaseException as exc:
             logger.log(f"ERROR [{type(exc).__name__}]: {exc}")
             raise

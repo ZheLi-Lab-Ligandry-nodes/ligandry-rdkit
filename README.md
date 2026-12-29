@@ -1,7 +1,7 @@
 # RDKit for Materials
 
-Compare a small set of carbonate solvents in ALCHEMIST (`alchem-rdkit` v2.2.0,
-node contracts v3). Start from the [three-row sample](examples/materials.csv).
+Compare a small set of carbonate solvents in ALCHEMIST (`alchem-rdkit` v2.3.0,
+node contracts v4). Start from the [three-row sample](examples/materials.csv).
 **Calculate Properties** gives you a table directly from the CSV. **Molecule
 Preparation** gives you a 3D structure for each row and can also supply the
 properties calculation.
@@ -10,7 +10,7 @@ properties calculation.
 
 ## Try the sample
 
-1. In **Community & plugins**, find `alchem-rdkit` version 2.2.0, review the
+1. In **Community & plugins**, find `alchem-rdkit` version 2.3.0, review the
    source `ZheLi-Lab-ALCHEMIST-nodes/ALCHEM_rdkit` and package origins, then
    install. Community access requires read access to the Registry and plugin
    repository.
@@ -43,7 +43,7 @@ bytes, ragged rows, blank/duplicate headers, and empty tables fail with a
 file-located error). SD/SDF files must use column-0 `$$$$` record boundaries
 with valid SD data item headers and blank-line terminators after `M  END`.
 
-### Molecule Preparation (`RDKitMoleculePreparation` v3)
+### Molecule Preparation (`RDKitMoleculePreparation` v4)
 
 Outputs: `structures/prepared.sdf`, `reports/preparation.csv`,
 `metadata/preparation_sources.json`, `logs/preparation_run.log`.
@@ -58,7 +58,7 @@ Outputs: `structures/prepared.sdf`, `reports/preparation.csv`,
   `generate3D` is enabled. Each written structure carries `ALCHEM_SOURCE`,
   `ALCHEM_RECORD`, and `ALCHEM_CONFORMER`.
 
-### Calculate Properties (`RDKitCalculateProperties` v3)
+### Calculate Properties (`RDKitCalculateProperties` v4)
 
 Outputs: `reports/properties.csv`, `metadata/properties_sources.json`,
 `logs/properties_run.log`.
@@ -70,11 +70,12 @@ Outputs: `reports/properties.csv`, `metadata/properties_sources.json`,
 | `shape3D` (off) | Mass-weighted `radius_of_gyration_A` (Å) after ordinary H removal; blank without 3D coordinates |
 | `fingerprint` (off) | `rdkit_fp`, a 2048-bit RDKit path fingerprint |
 
-Each node logs every input's byte size, SHA-256 digest, and record count in
-both `logs/*_run.log` and `metadata/*_sources.json`. SDK `RecordOrigins` is
-omitted on ALCHEMIST `@9880ca73` because `record_origins.bind()` only admits
-single direct-asset bindings up to 8192 rows; table provenance columns and
-audit metadata retain full traceability.
+Use **Open source** on a report row or a prepared structure to find the direct
+CSV or SDF input. Multiple conformers can share one source. Failed attempts
+have report rows but no SDF entry. Exported source and record columns remain
+one-based. Local supplies file digests. Metadata lists keys, sizes and counts.
+For the optional integration tests set ALCHEMIST_ROOT, ALCHEMIST_PYTHON and
+ALCHEMIST_PIXI to the host checkout, its interpreter and the Pixi executable.
 
 ## Check a local copy
 

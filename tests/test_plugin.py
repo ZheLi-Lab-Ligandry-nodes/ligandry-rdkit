@@ -1,4 +1,4 @@
-"""Behavior-organized tests for alchem-rdkit v2.2.0 on ALCHEMIST @9880ca73."""
+"""Behavior-organized tests for alchem-rdkit."""
 
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ EXAMPLE = ROOT / "examples/materials.csv"
 PREPARE = "RDKitMoleculePreparation"
 CALCULATE = "RDKitCalculateProperties"
 
-ALCHEMIST_ROOT = Path("/home/zli/soft_dev/ALCHEMIST_spec/ALCHEMIST")
-ALCHEMIST_PYTHON = Path("/home/zli/miniconda3/envs/alchemist/bin/python")
-PIXI_BIN = Path("/home/zli/.pixi/bin/pixi")
+ALCHEMIST_ROOT = Path(os.environ.get("ALCHEMIST_ROOT", "."))
+ALCHEMIST_PYTHON = Path(os.environ.get("ALCHEMIST_PYTHON", ""))
+PIXI_BIN = Path(os.environ.get("ALCHEMIST_PIXI", ""))
 
 
 def structures(path: Path) -> list[Chem.Mol]:
@@ -44,7 +44,7 @@ class RDKitBehaviorTests(unittest.TestCase):
         out = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.folder)))
         files = {"table": Resource(files_map)} if files_map is not None else {}
         result = node_cls().run(files=files, parameters=params, working_directory=out)
-        self.assertIsNone(result)
+        self.links = result.rows
         return out
 
     def test_sample_from_csv_and_prepared_structures(self):
@@ -97,7 +97,7 @@ class RDKitBehaviorTests(unittest.TestCase):
             self.assertEqual(light.GetConformer().GetPositions().tolist(), start[: light.GetNumAtoms()].tolist())
             self.assertNotEqual(relaxed.GetConformer().GetPositions().tolist(), start.tolist())
 
-    def test_parameter_choices_labels_and_receipts(self):
+    def test_parameter_choices_labels_and_metadata(self):
         self.table.write_text('\ufeffName, Code \r\n"Carbonate, 样品", COC(=O)OC \r\n', encoding="utf-8")
         out = self._run_node(worker.CalculateProperties, {"table.csv": self.table}, smilesColumn="code", physical=False)
         row = rows(out / "reports/properties.csv")[0]
@@ -121,15 +121,11 @@ class RDKitBehaviorTests(unittest.TestCase):
             },
         )
 
-        # Verify log and audit both carry exact input bytes and sha256.
         raw_bytes = self.table.read_bytes()
-        expected_sha = hashlib.sha256(raw_bytes).hexdigest()
         audit = json.loads((out / "metadata/properties_sources.json").read_text(encoding="utf-8"))
         self.assertEqual(audit["inputs"][0]["size_bytes"], len(raw_bytes))
-        self.assertEqual(audit["inputs"][0]["sha256"], expected_sha)
         log_text = (out / "logs/properties_run.log").read_text(encoding="utf-8")
         self.assertIn(f"bytes={len(raw_bytes)}", log_text)
-        self.assertIn(f"sha256={expected_sha}", log_text)
 
         with self.assertRaises(NodeError) as ctx:
             self._run_node(
@@ -228,6 +224,12 @@ class RDKitBehaviorTests(unittest.TestCase):
         )
         report = rows(out / "reports/preparation.csv")
         self.assertEqual([r["output_record"] for r in report], ["1", "2", "", "3", "4", "5", "6"])
+        prepared = [r for r in self.links if r["output"] == "structures/prepared.sdf"]
+        self.assertEqual([r["record"] for r in prepared], list(range(6)))
+        self.assertEqual([r["inputRecord"] for r in prepared], [0, 0, 2, 2, 0, 0])
+        self.assertEqual([r["input"] for r in prepared], ["table.csv"] * 4 + ["z.csv"] * 2)
+        self.assertEqual([r["inputRecord"] for r in self.links if r["output"].endswith(".csv")],
+                         [0, 0, 1, 2, 2, 0, 0])
         self.assertEqual(report[2]["status"], "failed")
         for row, mol in zip(
             [r for r in report if r["status"] == "ok"],

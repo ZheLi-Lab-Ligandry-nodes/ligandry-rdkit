@@ -4,27 +4,19 @@ from __future__ import annotations
 
 import csv
 from dataclasses import dataclass
-import hashlib
 import io
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 from typing import Any, Optional
 
 from alchem_sdk import NodeError
 from rdkit import Chem, rdBase
 
-PLUGIN_ID = "alchem-rdkit"
-PLUGIN_VERSION = "2.2.0"
-NODE_CONTRACT_VERSION = "3"
-
-RECORD_ORIGINS_OMITTED_REASON = (
-    "SDK RecordOrigins is omitted because ALCHEMIST @9880ca73 record_origins.bind() only admits "
-    "single direct-asset or FileInputNode bindings (matched by bare filename) up to 8192 rows, "
-    "whereas RDKit for Materials supports multi-file collections, subdirectories, input_file selection, "
-    "and chained Prepare -> Calculate runs. Full provenance is preserved via source, record, "
-    "prepared_from, prepared_record, conformer, and metadata/*_sources.json."
-)
+_manifest = json.loads((Path(__file__).parent / "manifest.json").read_text(encoding="utf-8"))
+PLUGIN_ID = _manifest["id"]
+PLUGIN_VERSION = _manifest["version"]
+NODE_VERSIONS = {n["type"]: n["version"] for n in _manifest["nodes"]}
 
 # BIOVIA CTfile Formats (SDfile Data Items) header grammar:
 # ">" followed by at least one item identifier (DTn, <FIELD_NAME>, external/internal regno)
@@ -39,7 +31,6 @@ class InputSourceSnapshot:
     logical_key: str
     kind: str  # "csv" or "sdf"
     size_bytes: int
-    sha256: str
     records: tuple[tuple[int, str, Optional[Chem.Mol], str], ...]
 
 
@@ -63,19 +54,6 @@ def sanitize_single_line(text: str, *, max_chars: int = 1024) -> str:
     if len(cleaned) > max_chars:
         return cleaned[: max_chars - 3] + "..."
     return cleaned
-
-
-def is_safe_logical_key(key: str) -> bool:
-    if not isinstance(key, str) or not key:
-        return False
-    if "\x00" in key or "\\" in key or key.startswith("/") or key.endswith("/"):
-        return False
-    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in key):
-        return False
-    parts = PurePosixPath(key).parts
-    if not parts or any(part in ("", ".", "..") for part in parts):
-        return False
-    return PurePosixPath(key).as_posix() == key
 
 
 def validate_smiles_column(value: Any) -> str:
@@ -106,41 +84,13 @@ def select_bound_sources(
     if port not in files:
         raise NodeError(f"Bind at least one CSV or SDF file to {port}.", port=port)
     resource = files[port]
-    matched: dict[str, Path] = {}
-    if hasattr(resource, "glob"):
-        for ext in (".csv", ".sdf", ".sd"):
-            for key, path in resource.glob(ext).items():
-                matched[key] = Path(path)
-    else:
-        raw_files = getattr(resource, "files", {})
-        for key, path in raw_files.items():
-            if key.lower().endswith((".csv", ".sdf", ".sd")):
-                matched[key] = Path(path)
-
+    matched = {key: path for ext in (".csv", ".sdf", ".sd") for key, path in resource.glob(ext).items()}
     if not matched:
         raise NodeError(f"Bind at least one CSV or SDF file to {port}.", port=port)
-
-    for key in sorted(matched):
-        if not is_safe_logical_key(key):
-            raise NodeError(
-                f"Unsafe bound logical file key '{key}' on port '{port}'.",
-                port=port,
-                file=key if isinstance(key, str) and key else None,
-            )
 
     if selector == "":
         return [(key, matched[key]) for key in sorted(matched)]
 
-    if not isinstance(selector, str) or not is_safe_logical_key(selector):
-        raise NodeError(
-            f"Parameter '{selector_parameter}' must be empty or a safe bound CSV/SDF logical key (got {selector!r}).",
-            parameter=selector_parameter,
-        )
-    if not selector.lower().endswith((".csv", ".sdf", ".sd")):
-        raise NodeError(
-            f"Parameter '{selector_parameter}' must select a bound .csv, .sdf, or .sd file (got {selector!r}).",
-            parameter=selector_parameter,
-        )
     if selector not in matched:
         available = ", ".join(sorted(matched))
         raise NodeError(
@@ -312,7 +262,6 @@ def load_csv_source(
         logical_key=logical_key,
         kind="csv",
         size_bytes=len(raw),
-        sha256=hashlib.sha256(raw).hexdigest(),
         records=tuple(records),
     )
 
@@ -422,39 +371,18 @@ def load_sdf_source(
         logical_key=logical_key,
         kind="sdf",
         size_bytes=len(raw),
-        sha256=hashlib.sha256(raw).hexdigest(),
         records=tuple(records),
     )
 
 
-def write_csv_rows(path: Path, header: list[str], rows: list[list[Any]]) -> dict[str, Any]:
+def write_csv_rows(path: Path, header: list[str], rows: list[list[Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    buf = io.StringIO(newline="")
-    writer = csv.writer(buf, lineterminator="\n")
-    writer.writerow(header)
-    writer.writerows(rows)
-    payload = buf.getvalue().encode("utf-8")
-    path.write_bytes(payload)
-    return {
-        "size_bytes": len(payload),
-        "sha256": hashlib.sha256(payload).hexdigest(),
-        "rows": len(rows),
-    }
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(header)
+        writer.writerows(rows)
 
 
-def write_json_file(path: Path, document: dict[str, Any]) -> dict[str, Any]:
+def write_json_file(path: Path, document: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = (json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
-    path.write_bytes(payload)
-    return {
-        "size_bytes": len(payload),
-        "sha256": hashlib.sha256(payload).hexdigest(),
-    }
-
-
-def file_receipt(path: Path) -> dict[str, Any]:
-    data = path.read_bytes()
-    return {
-        "size_bytes": len(data),
-        "sha256": hashlib.sha256(data).hexdigest(),
-    }
+    path.write_text(json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")

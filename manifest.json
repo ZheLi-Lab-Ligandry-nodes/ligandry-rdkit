@@ -13,8 +13,8 @@
     "SMILES",
     "SDF"
   ],
-  "releaseNotes": "v2.2.0: contract v3 with task-scoped outputs (structures/, reports/, metadata/, logs/), input_file selector, strict RFC-4180 CSV & SDfile validation, located NodeError diagnostics, and full Local execution coverage for ALCHEMIST SDK @9880ca73.",
-  "version": "2.2.0",
+  "releaseNotes": "Link prepared conformers, failed attempts and property rows to their direct CSV or SDF sources. Local supplies file digests.",
+  "version": "2.3.0",
   "license": "MIT",
   "execution": {
     "entrypoint": "worker.py",
@@ -26,7 +26,7 @@
   "nodes": [
     {
       "type": "RDKitMoleculePreparation",
-      "version": "3",
+      "version": "4",
       "label": "Molecule Preparation",
       "category": "Chemistry",
       "description": "Generate or reuse coordinates, optionally relax with UFF, then export structures with the chosen hydrogen representation.",
@@ -126,7 +126,7 @@
     },
     {
       "type": "RDKitCalculateProperties",
-      "version": "3",
+      "version": "4",
       "label": "Calculate Properties",
       "category": "Chemistry",
       "description": "Calculate selected properties, counts, path fingerprint or a 3D radius of gyration per input record.",
