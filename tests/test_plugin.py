@@ -36,6 +36,22 @@ def rows(path: Path) -> list[dict[str, str]]:
 
 
 class RDKitBehaviorTests(unittest.TestCase):
+    def test_embedding_choices(self):
+        import numpy as np
+        from rdkit.Chem import AllChem
+
+        mol = Chem.MolFromSmiles("CCOC(=O)OCC")
+        outputs = []
+        for method in ("ETKDGv3", "ETKDG", "Distance Geometry"):
+            result = worker.prepare_molecule(
+                mol, generate3d=True, optimize=False, hydrogens="add", attempt=1, embedding=method
+            )
+            outputs.append(result.GetConformer().GetPositions())
+        original = Chem.AddHs(mol)
+        self.assertEqual(AllChem.EmbedMolecule(original, randomSeed=42), 0)
+        np.testing.assert_allclose(outputs[0], original.GetConformer().GetPositions())
+        self.assertFalse(np.allclose(outputs[0], outputs[2]))
+
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.table = self.folder / "table.csv"

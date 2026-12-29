@@ -61,15 +61,27 @@ def _load_all_sources(
     return snapshots
 
 
-def prepare_molecule(mol: Chem.Mol, *, generate3d: bool, optimize: bool, hydrogens: str, attempt: int) -> Chem.Mol:
+EMBEDDING = {
+    "ETKDGv3": AllChem.ETKDGv3,
+    "ETKDG": AllChem.ETKDG,
+    "Distance Geometry": AllChem.EmbedParameters,
+}
+
+
+def prepare_molecule(
+    mol: Chem.Mol, *, generate3d: bool, optimize: bool, hydrogens: str, attempt: int, embedding: str
+) -> Chem.Mol:
     if not generate3d:
         if not mol.GetNumConformers():
             raise ValueError("Supply an SDF with coordinates or enable generate3D.")
         if optimize and not mol.GetConformer().Is3D():
             raise ValueError("Enable generate3D to optimize a 2D structure.")
     candidate = Chem.AddHs(mol, addCoords=not generate3d)
-    if generate3d and AllChem.EmbedMolecule(candidate, randomSeed=41 + attempt) < 0:
-        raise ValueError("Could not generate 3D coordinates.")
+    if generate3d:
+        options = EMBEDDING[embedding]()
+        options.randomSeed = 41 + attempt
+        if AllChem.EmbedMolecule(candidate, options) < 0:
+            raise ValueError("Could not generate 3D coordinates.")
     if optimize:
         if not AllChem.UFFHasAllMoleculeParams(candidate):
             raise ValueError("Missing UFF parameters. Turn off optimize.")
@@ -106,6 +118,9 @@ class MoleculePreparation(ProcessNode):
             hydrogens = parameters.get("hydrogens", "add")
             if hydrogens not in ("add", "remove"):
                 raise NodeError("Parameter 'hydrogens' must be 'add' or 'remove'.", parameter="hydrogens")
+            embedding = parameters.get("embedding", "ETKDGv3")
+            if embedding not in EMBEDDING:
+                raise NodeError("Select a listed embedding method.", parameter="embedding")
             conformers = parameters.get("conformers", 1)
             if type(conformers) is not int or not 1 <= conformers <= 100:
                 raise NodeError("Parameter 'conformers' must be an integer between 1 and 100.", parameter="conformers")
@@ -153,6 +168,7 @@ class MoleculePreparation(ProcessNode):
                                     optimize=optimize,
                                     hydrogens=hydrogens,
                                     attempt=attempt,
+                                    embedding=embedding,
                                 )
                             except (RuntimeError, ValueError) as exc:
                                 reason = str(exc)
@@ -201,6 +217,7 @@ class MoleculePreparation(ProcessNode):
                     "optimize": optimize,
                     "hydrogens": hydrogens,
                     "conformers": conformers,
+                    "embedding": embedding if generate3d else None,
                     "input_file": input_file,
                 },
                 "inputs": [

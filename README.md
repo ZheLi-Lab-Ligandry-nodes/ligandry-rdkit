@@ -1,7 +1,7 @@
 # RDKit for Materials
 
-Compare a small set of carbonate solvents in ALCHEMIST (`alchem-rdkit` v2.3.0,
-node contracts v4). Start from the [three-row sample](examples/materials.csv).
+Compare a small set of carbonate solvents in ALCHEMIST (`alchem-rdkit` v2.4.0,
+preparation v5, properties v4). Start from the [three-row sample](examples/materials.csv).
 **Calculate Properties** gives you a table directly from the CSV. **Molecule
 Preparation** gives you a 3D structure for each row and can also supply the
 properties calculation.
@@ -10,7 +10,7 @@ properties calculation.
 
 ## Try the sample
 
-1. In **Community & plugins**, find `alchem-rdkit` version 2.3.0, review the
+1. In **Community & plugins**, find `alchem-rdkit` version 2.4.0, review the
    source `ZheLi-Lab-ALCHEMIST-nodes/ALCHEM_rdkit` and package origins, then
    install. Community access requires read access to the Registry and plugin
    repository.
@@ -43,7 +43,7 @@ bytes, ragged rows, blank/duplicate headers, and empty tables fail with a
 file-located error). SD/SDF files must use column-0 `$$$$` record boundaries
 with valid SD data item headers and blank-line terminators after `M  END`.
 
-### Molecule Preparation (`RDKitMoleculePreparation` v4)
+### Molecule Preparation (`RDKitMoleculePreparation` v5)
 
 Outputs: `structures/prepared.sdf`, `reports/preparation.csv`,
 `metadata/preparation_sources.json`, `logs/preparation_run.log`.
@@ -95,3 +95,7 @@ PYTHONPATH="$APP/packages/sdk" pixi run --locked python \
 
 Plugin code and documentation use the [MIT License](LICENSE).
 RDKit and other dependencies retain their respective licenses.
+
+## Embedding methods
+
+For fresh coordinates, Molecule Preparation offers ETKDGv3 (default), ETKDG and plain Distance Geometry. Each conformer uses a separate deterministic seed. Multiple attempts can yield equivalent structures. They are not energy-ranked or population-weighted. The selection has no effect when reusing SDF coordinates.

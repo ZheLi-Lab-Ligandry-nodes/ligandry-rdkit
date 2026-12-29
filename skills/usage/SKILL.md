@@ -21,7 +21,7 @@ Diethyl carbonate,CCOC(=O)OCC
   `reports/properties.csv`, `metadata/properties_sources.json`, and
   `logs/properties_run.log`. Enable `fingerprint` for a 2048-bit path
   fingerprint and `shape3D` for 3D radius of gyration.
-- **Molecule Preparation (`RDKitMoleculePreparation` v4)**: Writes
+- **Molecule Preparation (`RDKitMoleculePreparation` v5)**: Writes
   `structures/prepared.sdf`, `reports/preparation.csv`,
   `metadata/preparation_sources.json`, and `logs/preparation_run.log`.
   Connect `structures` to `Calculate Properties`'s `table` port to carry
@@ -29,3 +29,7 @@ Diethyl carbonate,CCOC(=O)OCC
 - **Error handling**: Malformed CSV quoting/headers/columns or broken SDF
   boundaries fail cleanly with a file-located error; invalid individual SMILES
   or SDF molecules are recorded as `failed` rows while valid records continue.
+
+## Embedding methods
+
+For fresh coordinates, Molecule Preparation offers ETKDGv3 (default), ETKDG and plain Distance Geometry. Each conformer uses a separate deterministic seed. Multiple attempts can yield equivalent structures. They are not energy-ranked or population-weighted. The selection has no effect when reusing SDF coordinates.

@@ -13,8 +13,8 @@
     "SMILES",
     "SDF"
   ],
-  "releaseNotes": "Link prepared conformers, failed attempts and property rows to their direct CSV or SDF sources. Local supplies file digests.",
-  "version": "2.3.0",
+  "releaseNotes": "Choose ETKDGv3, ETKDG or distance geometry for single or multiple conformers in Molecule Preparation.",
+  "version": "2.4.0",
   "license": "MIT",
   "execution": {
     "entrypoint": "worker.py",
@@ -26,7 +26,7 @@
   "nodes": [
     {
       "type": "RDKitMoleculePreparation",
-      "version": "4",
+      "version": "5",
       "label": "Molecule Preparation",
       "category": "Chemistry",
       "description": "Generate or reuse coordinates, optionally relax with UFF, then export structures with the chosen hydrogen representation.",
@@ -111,6 +111,17 @@
           "type": "STRING",
           "default": "",
           "tooltip": "Optional exact bound CSV/SDF logical key on table. Blank processes all bound CSV/SDF files in sorted order."
+        },
+        "embedding": {
+          "type": "COMBO",
+          "options": [
+            "ETKDGv3",
+            "ETKDG",
+            "Distance Geometry"
+          ],
+          "default": "ETKDGv3",
+          "tooltip": "3D embedding method. Ignored when reusing coordinates.",
+          "advanced": true
         }
       },
       "defaultViews": [
