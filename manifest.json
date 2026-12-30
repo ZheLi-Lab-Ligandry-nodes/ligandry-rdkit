@@ -13,8 +13,8 @@
     "SMILES",
     "SDF"
   ],
-  "releaseNotes": "Choose ETKDGv3, ETKDG or distance geometry for single or multiple conformers in Molecule Preparation.",
-  "version": "0.1.0",
+  "releaseNotes": "Use Ligandry’s Host Python and bundled RDKit for both nodes. No separate Pixi environment is needed.",
+  "version": "0.1.1",
   "license": "MIT",
   "execution": {
     "entrypoint": "worker.py",

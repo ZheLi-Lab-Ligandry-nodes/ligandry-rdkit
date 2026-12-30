@@ -23,7 +23,6 @@ CALCULATE = "RDKitCalculateProperties"
 
 LIGANDRY_ROOT = Path(os.environ.get("LIGANDRY_ROOT", "."))
 LIGANDRY_PYTHON = Path(os.environ.get("LIGANDRY_PYTHON", ""))
-PIXI_BIN = Path(os.environ.get("LIGANDRY_PIXI", ""))
 
 
 def structures(path: Path) -> list[Chem.Mol]:
@@ -139,6 +138,9 @@ class RDKitBehaviorTests(unittest.TestCase):
 
         raw_bytes = self.table.read_bytes()
         audit = json.loads((out / "metadata/properties_sources.json").read_text(encoding="utf-8"))
+        manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(audit["plugin_id"], manifest["id"])
+        self.assertEqual(audit["plugin_version"], manifest["version"])
         self.assertEqual(audit["inputs"][0]["size_bytes"], len(raw_bytes))
         log_text = (out / "logs/properties_run.log").read_text(encoding="utf-8")
         self.assertIn(f"bytes={len(raw_bytes)}", log_text)
@@ -344,16 +346,13 @@ class RDKitBehaviorTests(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    LIGANDRY_ROOT.is_dir() and LIGANDRY_PYTHON.is_file() and PIXI_BIN.is_file(),
+    (LIGANDRY_ROOT / "main.py").is_file() and LIGANDRY_PYTHON.is_file(),
     "Local Ligandry check-node environment unavailable",
 )
 class TestLocalHostCheckNode(unittest.TestCase):
     def _run_check_node(self, *args: str) -> subprocess.CompletedProcess[str]:
-        env = dict(os.environ)
-        env["LIGANDRY_PIXI"] = str(PIXI_BIN)
         return subprocess.run(
             [str(LIGANDRY_PYTHON), str(LIGANDRY_ROOT / "main.py"), "check-node", str(ROOT), *args],
-            env=env,
             capture_output=True,
             text=True,
             timeout=120.0,

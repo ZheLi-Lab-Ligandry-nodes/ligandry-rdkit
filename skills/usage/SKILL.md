@@ -5,6 +5,10 @@ description: Prepare 3D material structures with RDKit and compare properties, d
 
 # RDKit for Materials
 
+Version 0.1.1 uses Ligandry’s Host Python and bundled RDKit. Check the
+installed version in **Community & plugins**. For an existing 0.1.0 Community
+installation, review the update there before running the nodes.
+
 For a table of molecular properties, use **Calculate Properties** directly.
 Use **Molecule Preparation** when you also need 3D coordinates or explicit
 hydrogens. Each node accepts one or more CSV and SD/SDF files on `table`

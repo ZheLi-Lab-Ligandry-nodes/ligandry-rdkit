@@ -1,6 +1,6 @@
 # RDKit for Materials
 
-Compare a small set of carbonate solvents in Ligandry (`ligandry-rdkit` v2.4.0,
+Compare a small set of carbonate solvents in Ligandry (`ligandry-rdkit` v0.1.1,
 preparation v5, properties v4). Start from the [three-row sample](examples/materials.csv).
 **Calculate Properties** gives you a table directly from the CSV. **Molecule
 Preparation** gives you a 3D structure for each row and can also supply the
@@ -10,10 +10,13 @@ properties calculation.
 
 ## Try the sample
 
-1. In **Community & plugins**, find `ligandry-rdkit` version 2.4.0, review the
-   source `ZheLi-Lab-Ligandry-nodes/ligandry-rdkit` and package origins, then
-   install. Community access requires read access to the Registry and plugin
-   repository.
+1. Open **Community & plugins** and check **Installed** for `ligandry-rdkit`
+   0.1.1. If you have the 0.1.0 Community release, choose **Review update**
+   under **Updates**. If the plugin is missing, find it under **All**.
+   Verify the source `ZheLi-Lab-Ligandry-nodes/ligandry-rdkit` and confirm
+   the update or installation. Community downloads require read access to
+   the Registry and plugin repository. Both nodes now use Ligandry’s Host
+   Python and bundled RDKit. No separate Pixi environment is needed.
 2. Add `materials.csv` to your project. Add **Molecule Preparation**, bind the
    CSV to `table` and start a Local Run. Open the result in Workbench. Its
    first view shows `structures/prepared.sdf` in 3D alongside
@@ -74,15 +77,19 @@ Use **Open source** on a report row or a prepared structure to find the direct
 CSV or SDF input. Multiple conformers can share one source. Failed attempts
 have report rows but no SDF entry. Exported source and record columns remain
 one-based. Local supplies file digests. Metadata lists keys, sizes and counts.
-For the optional integration tests set LIGANDRY_ROOT, LIGANDRY_PYTHON and
-LIGANDRY_PIXI to the host checkout, its interpreter and the Pixi executable.
 
 ## Check a local copy
 
+From the plugin root, set `APP` to the absolute path of a prepared Ligandry
+checkout. Use its interpreter for all 11 tests, including both `check-node`
+integration tests. This release was tested with Python 3.11.14 and RDKit
+2025.09.3.
+
 ```sh
+export LIGANDRY_ROOT="$APP"
+export LIGANDRY_PYTHON="$APP/.ligandry-install/current/bin/python"
 "$APP/start.sh" check-node "$PWD" --release --files
-pixi install --locked
-PYTHONPATH="$APP/packages/sdk" pixi run --locked python \
+PYTHONPATH="$APP/packages/sdk" "$LIGANDRY_PYTHON" \
   -W error::ResourceWarning -W error::RuntimeWarning -W error::UserWarning -W error::DeprecationWarning \
   -m unittest discover -s tests -v
 "$APP/start.sh" check-node "$PWD" --run RDKitMoleculePreparation \
